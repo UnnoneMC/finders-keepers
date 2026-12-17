@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<title>Finders Keepers · Playtest</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#ffefc2;background:radial-gradient(ellipse at 50% 24%,#352254,transparent 58%),#0a0915;display:grid;place-items:center;min-height:100svh;text-align:center;font:16px system-ui}
+main{width:min(88vw,32rem);padding:24px 0}svg{width:72px;color:#edba61;filter:drop-shadow(0 0 15px #ae6629)}h1{font:small-caps bold clamp(30px,7vw,50px) Georgia,serif;letter-spacing:-.03em;margin:10px 0}small{color:#d8aa6a;text-transform:uppercase;letter-spacing:.23em}progress{width:80%;height:6px;accent-color:#e9bb71;margin-top:24px}p{color:#dfd7f0;line-height:1.55}button{background:#ffdf9c;color:#261832;border:0;border-radius:6px;padding:.7rem 1.5rem;font:inherit;font-weight:600;cursor:pointer}
+</style></head>
+<body><main>
+<svg viewBox="0 0 96 76" fill="none" stroke="currentColor" stroke-width="3"><path d="M17 56 6 18l24 17L48 6l18 29 24-17-11 38zM20 64h56"/><path fill="currentColor" d="m48 28 6 11-6 10-6-10z"/></svg>
+<h1>Finders Keepers</h1><small id="edition">Creator playtest</small>
+<div><progress hidden id="bar"></progress></div><p role="status" id="notice">Checking for updates…</p>
+<button hidden id="retry" onclick="location.reload()">Try again</button>
+</main><script>
+(async()=>{
+ const notice=document.querySelector('#notice'),bar=document.querySelector('#bar');
+ const code=location.hash.slice(1);
+ if(!/^[a-zA-Z0-9_-]{43}$/.test(code)){
+  notice.textContent='Open the full playtest link from the creator, including everything after the #.';return
+ }
+ try{
+  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(code.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
+  const get=async(url,opts)=>{const r=await fetch(url,opts);if(!r.ok)throw Error('download');return r};
+  const release=await (await get('release.json?check='+Date.now(),{cache:'no-store'})).json();
+  document.querySelector('#edition').textContent=release.title;
+  const pieces=[];let next=0,done=0;
+  bar.hidden=false;bar.max=release.parts.length;
+  const progress=()=>{bar.value=done;notice.textContent='Loading game · '+Math.floor(100*done/bar.max)+'%'};
+  progress();
+  const worker=async()=>{
+   while(next<bar.max){
+    const i=next++,file=release.parts[i];if(!/^[a-f0-9]{64}$/.test(file))throw Error('invalid');
+    const blob=new Uint8Array(await (await get('data/'+file+'.bin',{cache:'force-cache'})).arrayBuffer());
+    const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:blob.subarray(0,12)},key,blob.subarray(12));
+    pieces[i]=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    done++;progress()
+   }
+  };
+  await Promise.all([worker(),worker(),worker()]);
+  const html=pieces.join('');pieces.length=0;
+  document.open();document.write(html);document.close()
+ }catch{
+  bar.hidden=true;notice.textContent='Couldn’t open this build. Check your connection and use the complete playtest link in a current browser.';document.querySelector('#retry').hidden=false
+ }
+})();
+</script></body></html>
